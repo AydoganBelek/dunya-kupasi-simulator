@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 Dünya Kupası Simülatörü</title>
+    <style>
+        body { font-family: system-ui; background: #1e1e24; color: #fff; padding: 20px; margin: 0; }
+        h1, h2 { text-align: center; color: #fca311; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        .card { background: #2b2b36; padding: 15px; border-radius: 8px; border-top: 4px solid #fca311; }
+        .match { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; background: #3f3f4e; padding: 5px 10px; border-radius: 4px; }
+        
+        input[type="number"] { 
+            width: 50px !important; 
+            height: 28px !important;
+            font-size: 16px !important; 
+            text-align: center !important; 
+            background-color: #ffffff !important; 
+            color: #000000 !important; 
+            border: 2px solid #888 !important; 
+            border-radius: 4px; 
+            font-weight: 900 !important;
+            -moz-appearance: textfield; 
+        }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85em; text-align: center; }
+        th { background: #1a1a20; padding: 5px; color: #aaa; }
+        td { padding: 5px; border-bottom: 1px solid #3f3f4e; }
+        .btn { display: block; width: 100%; max-width: 300px; margin: 20px auto; background: #fca311; color: #000; border: none; padding: 15px; font-size: 1.1em; font-weight: bold; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+        .btn:hover { background: #e5940f; }
+        
+        .bracket-container { display: flex; overflow-x: auto; padding: 20px 0; gap: 40px; }
+        .round { display: flex; flex-direction: column; justify-content: space-around; min-width: 250px; }
+        .knockout-match { background: #2b2b36; border: 1px solid #555; border-radius: 6px; padding: 10px; margin: 10px 0; position: relative; }
+        .team-row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; }
+        .advancing { color: #fca311; font-weight: bold; }
+        .eliminated { color: #888; text-decoration: line-through; }
+    </style>
+</head>
+<body>
+
+    <h1>2026 Dünya Kupası Simülatörü</h1>
+    
+    <div id="group-stage">
+        <h2>Grup Aşaması</h2>
+        <div id="groups" class="grid"></div>
+        <button class="btn" onclick="generateKnockout()">Son 32'yi Belirle ve Elemelere Geç</button>
+    </div>
+
+    <div id="knockout-stage" style="display: none;">
+        <h2>Eleme Aşaması</h2>
+        <div class="bracket-container" id="bracket"></div>
+    </div>
+
+<script>
+const teams = {
+    A: ['Meksika', 'Güney Afrika', 'Güney Kore', 'Çekya'],
+    B: ['Kanada', 'Bosna Hersek', 'Katar', 'İsviçre'],
+    C: ['Brezilya', 'Fas', 'Haiti', 'İskoçya'],
+    D: ['ABD', 'Paraguay', 'Avustralya', 'Türkiye'],
+    E: ['Almanya', 'Curaçao', 'Fildişi Sahili', 'Ekvador'],
+    F: ['Hollanda', 'Japonya', 'İsveç', 'Tunus'],
+    G: ['Belçika', 'Mısır', 'İran', 'Yeni Zelanda'],
+    H: ['İspanya', 'Yeşil Burun', 'S. Arabistan', 'Uruguay'],
+    I: ['Fransa', 'Senegal', 'Irak', 'Norveç'],
+    J: ['Arjantin', 'Cezayir', 'Avusturya', 'Ürdün'],
+    K: ['Portekiz', 'Kongo DC', 'Özbekistan', 'Kolombiya'],
+    L: ['İngiltere', 'Hırvatistan', 'Gana', 'Panama']
+};
+
+let groupMatches = {};
+let standingsCache = {};
+let knockoutRounds = [];
+
+function initGroups() {
+    const container = document.getElementById('groups');
+    Object.keys(teams).forEach(group => {
+        let t = teams[group];
+        groupMatches[group] = [
+            { h: t[0], a: t[1], hs: null, as: null }, { h: t[2], a: t[3], hs: null, as: null },
+            { h: t[0], a: t[2], hs: null, as: null }, { h: t[1], a: t[3], hs: null, as: null },
+            { h: t[0], a: t[3], hs: null, as: null }, { h: t[1], a: t[2], hs: null, as: null }
+        ];
+        renderGroup(group, container);
+    });
+}
+
+function calcStandings(group) {
+    let st = teams[group].map(name => ({ name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0 }));
+    groupMatches[group].forEach(m => {
+        if (m.hs !== null && m.as !== null) {
+            let h = st.find(t => t.name === m.h), a = st.find(t => t.name === m.a);
+            h.p++; a.p++; h.gf += m.hs; a.gf += m.as; h.ga += m.as; a.ga += m.hs;
+            if (m.hs > m.as) { h.w++; h.pts += 3; a.l++; }
+            else if (m.hs < m.as) { a.w++; a.pts += 3; h.l++; }
+            else { h.d++; a.d++; h.pts++; a.pts++; }
+        }
+    });
+    st.forEach(t => t.gd = t.gf - t.ga);
+    st.sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf);
+    standingsCache[group] = st;
+    return st;
+}
+
+function renderGroup(group) {
+    let activeId = document.activeElement ? document.activeElement.id : null;
+    let scrollY = window.scrollY;
+    let scrollX = window.scrollX;
+
+    let st = calcStandings(group);
+    let html = `<div class="card" id="card-${group}"><h3>Grup ${group}</h3>`;
+    groupMatches[group].forEach((m, i) => {
+        html += `<div class="match"><span>${m.h}</span>
+            <div><input id="grp-${group}-${i}-h" type="number" min="0" value="${m.hs !== null ? m.hs : ''}" oninput="updateGrp('${group}',${i},'h',this.value)"> - 
+            <input id="grp-${group}-${i}-a" type="number" min="0" value="${m.as !== null ? m.as : ''}" oninput="updateGrp('${group}',${i},'a',this.value)"></div>
+            <span>${m.a}</span></div>`;
+    });
+    html += `<table><tr><th>Takım</th><th>O</th><th>Av</th><th>P</th></tr>`;
+    st.forEach((t, i) => {
+        let color = i === 0 ? '#ff9800' : i === 1 ? '#4caf50' : i === 2 ? '#2196f3' : '#888';
+        html += `<tr style="color:${color}"><td>${t.name}</td><td>${t.p}</td><td>${t.gd}</td><td>${t.pts}</td></tr>`;
+    });
+    html += `</table></div>`;
+    
+    let existing = document.getElementById(`card-${group}`);
+    if (existing) existing.outerHTML = html;
+    else document.getElementById('groups').innerHTML += html;
+
+    window.scrollTo(scrollX, scrollY);
+    if (activeId) {
+        let el = document.getElementById(activeId);
+        if (el) { el.focus(); let v = el.value; el.value = ''; el.value = v; }
+    }
+}
+
+window.updateGrp = (group, i, type, val) => {
+    groupMatches[group][i][type + 's'] = val === '' ? null : parseInt(val);
+    renderGroup(group);
+};
+
+function generateKnockout() {
+    let W = {}, R = {}, thirds = [];
+    
+    Object.keys(teams).forEach(g => {
+        let st = standingsCache[g] || calcStandings(g);
+        W[g] = st[0].name; 
+        R[g] = st[1].name; 
+        thirds.push(st[2]); 
+    });
+    
+   
+    thirds.sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf);
+    let T = thirds.slice(0, 8).map(t => t.name);
+    
+    
+    T.sort(() => Math.random() - 0.5); 
+    
+    let r32 = [
+        { h: R['A'], a: R['B'], hs: null, as: null }, 
+        { h: W['E'], a: T[0], hs: null, as: null },   
+        
+        { h: W['C'], a: R['F'], hs: null, as: null }, 
+        { h: R['E'], a: R['I'], hs: null, as: null }, 
+        
+        { h: W['F'], a: R['C'], hs: null, as: null }, 
+        { h: W['I'], a: T[1], hs: null, as: null },   
+        
+        { h: W['A'], a: T[2], hs: null, as: null },   
+        { h: W['L'], a: T[3], hs: null, as: null },   
+        
+        { h: W['H'], a: R['J'], hs: null, as: null }, 
+        { h: R['K'], a: R['L'], hs: null, as: null }, 
+        
+        { h: W['G'], a: T[4], hs: null, as: null },   
+        { h: W['D'], a: T[5], hs: null, as: null },   
+        
+        { h: R['D'], a: R['G'], hs: null, as: null }, 
+        { h: W['K'], a: T[6], hs: null, as: null },   
+        
+        { h: W['B'], a: T[7], hs: null, as: null },   
+        { h: W['J'], a: R['H'], hs: null, as: null }  
+    ];
+    
+    knockoutRounds = [r32, [], [], [], [], []]; 
+    document.getElementById('group-stage').style.display = 'none';
+    document.getElementById('knockout-stage').style.display = 'block';
+    renderBracket();
+}
+
+
+window.updateKO = (rIndex, mIndex, type, val) => {
+    let m = knockoutRounds[rIndex][mIndex];
+    m[type + 's'] = val === '' ? null : parseInt(val);
+    
+    if (m.hs !== null && m.as !== null && m.hs !== m.as) {
+        let winner = m.hs > m.as ? m.h : m.a;
+        let nextMIndex = Math.floor(mIndex / 2);
+        let isHome = mIndex % 2 === 0;
+        
+        if (!knockoutRounds[rIndex+1][nextMIndex]) 
+            knockoutRounds[rIndex+1][nextMIndex] = { h: '?', a: '?', hs: null, as: null };
+            
+        if (isHome) knockoutRounds[rIndex+1][nextMIndex].h = winner;
+        else knockoutRounds[rIndex+1][nextMIndex].a = winner;
+    }
+    renderBracket();
+};
+
+function renderBracket() {
+    let container = document.getElementById('bracket');
+    
+   
+    let activeId = document.activeElement ? document.activeElement.id : null;
+    let scrollY = window.scrollY;
+    let scrollX = window.scrollX;
+    let containerScroll = container.scrollLeft;
+
+    let html = '';
+    const roundNames = ['Son 32', 'Son 16', 'Çeyrek Final', 'Yarı Final', 'Final'];
+    
+    knockoutRounds.forEach((round, rIndex) => {
+        if (rIndex >= roundNames.length) return;
+        html += `<div class="round"><h3>${roundNames[rIndex]}</h3>`;
+        round.forEach((m, mIndex) => {
+            if (!m) return;
+            let hCls = m.hs !== null && m.as !== null && m.hs > m.as ? 'advancing' : '';
+            let aCls = m.hs !== null && m.as !== null && m.as > m.hs ? 'advancing' : '';
+            html += `
+            <div class="knockout-match">
+                <div class="team-row ${hCls}">
+                    <span>${m.h}</span>
+                    <input id="ko-${rIndex}-${mIndex}-h" type="number" value="${m.hs !== null ? m.hs : ''}" oninput="updateKO(${rIndex}, ${mIndex}, 'h', this.value)">
+                </div>
+                <div class="team-row ${aCls}">
+                    <span>${m.a}</span>
+                    <input id="ko-${rIndex}-${mIndex}-a" type="number" value="${m.as !== null ? m.as : ''}" oninput="updateKO(${rIndex}, ${mIndex}, 'a', this.value)">
+                </div>
+            </div>`;
+        });
+        html += `</div>`;
+    });
+    container.innerHTML = html;
+
+  
+    window.scrollTo(scrollX, scrollY);
+    container.scrollLeft = containerScroll;
+    if (activeId) {
+        let el = document.getElementById(activeId);
+        if (el) { 
+            el.focus(); 
+            let v = el.value; 
+            el.value = ''; 
+            el.value = v; 
+        }
+    }
+}
+
+initGroups();
+</script>
+</body>
+</html>
